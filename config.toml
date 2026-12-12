@@ -1,0 +1,41 @@
+# NewsDigest settings. Secrets never go here: the Anthropic key comes from
+# ANTHROPIC_API_KEY (or `ant auth login`).
+
+[profile]
+role = "Banking delivery and transformation lead"
+jurisdictions = ["Ireland", "EU"]
+# Plain-language interests; the relevance score is judged against these.
+interests = [
+  "DORA, operational resilience and ICT third-party risk",
+  "Central Bank of Ireland supervisory priorities, SEAR / Individual Accountability Framework, consumer protection code",
+  "ECB/SSM supervisory expectations, IT and cyber risk, governance",
+  "EBA technical standards, PSD3/PSR, instant payments, ISO 20022, AI Act in financial services",
+  "Core banking modernisation, cloud migration, vendor partnerships at European banks",
+  "Programme governance, agile at scale, platform engineering, legacy modernisation",
+  "AI coding agents and LLMs in software delivery, testing and compliance",
+  "Cyber threats to financial services: fraud, ransomware, critical vulnerabilities",
+]
+
+[digest]
+lookback_days = 3          # ignore feed items older than this on first sight
+max_items_per_feed = 15    # newest N per feed per run
+min_relevance = 4          # 1-10; items below this go to an "also seen" list
+top_n = 40                 # max items shown in full in the briefing
+output_dir = "output"
+database = "newsdigest.db"
+
+[llm]
+model = "claude-opus-5-5"
+effort = "low"             # low | medium | high
+max_article_chars = 30000  # article text sent to the model per item
+fallbacks = true           # server-side refusal fallback
+
+[agents]
+# Researcher -> controller (writes the digest brief or LinkedIn post) -> independent verifier.
+# Output is only published when the verifier finds every factual claim supported by a source.
+research_effort = "low"     # researcher reads item text and gathers facts with verbatim evidence
+writer_effort = "medium"    # controller writes and revises the draft
+verifier_effort = "medium"  # fact-checker in its own fresh context, sees only the draft and the sources
+max_revisions = 2           # controller rewrites after a failed check, then gives up (output marked rejected)
+max_agent_turns = 20        # tool-call turns per agent before it is told to submit
+web_tools = true            # web_search for the researcher, web_fetch for researcher and verifier

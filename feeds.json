@@ -1,0 +1,33 @@
+{
+  "_note": "Starter feed list. source_type: article | podcast | advisory. Set enabled=false to skip a feed. 'verified' records the check made on 2026-12-12.",
+  "feeds": [
+    {"name": "Central Bank of Ireland: News & Media", "url": "https://www.centralbank.ie/feeds/news-media-feed", "source_type": "advisory", "category": "regulatory", "jurisdiction": "IE", "enabled": true, "verified": "ok"},
+    {"name": "Central Bank of Ireland: Markets Updates", "url": "https://www.centralbank.ie/feeds/markets-updates-feed", "source_type": "advisory", "category": "regulatory", "jurisdiction": "IE", "enabled": true, "verified": "ok"},
+    {"name": "ECB Banking Supervision: Press", "url": "https://www.bankingsupervision.europa.eu/rss/press.html", "source_type": "advisory", "category": "regulatory", "jurisdiction": "EU", "enabled": true, "verified": "ok"},
+    {"name": "ECB Banking Supervision: Publications", "url": "https://www.bankingsupervision.europa.eu/rss/pub.html", "source_type": "advisory", "category": "regulatory", "jurisdiction": "EU", "enabled": true, "verified": "listed on ECB RSS page, not fetched"},
+    {"name": "European Banking Authority: News & Press", "url": "https://www.eba.europa.eu/news-press/news/rss.xml", "source_type": "advisory", "category": "regulatory", "jurisdiction": "EU", "enabled": true, "verified": "ok"},
+
+    {"name": "Finextra Headlines", "url": "https://www.finextra.com/rss/headlines.aspx", "source_type": "article", "category": "fintech", "jurisdiction": "Global", "enabled": true, "verified": "parses, but newest item seen was June 2026; check with `newsdigest verify`"},
+    {"name": "Banking Dive", "url": "https://www.bankingdive.com/feeds/news/", "source_type": "article", "category": "fintech", "jurisdiction": "US", "enabled": true, "verified": "ok"},
+    {"name": "The Financial Brand", "url": "https://thefinancialbrand.com/feed/", "source_type": "article", "category": "fintech", "jurisdiction": "Global", "enabled": false, "verified": "FAILED: /feed/ returns an HTML page, no feed found"},
+    {"name": "American Banker", "url": "https://www.americanbanker.com/feed", "source_type": "article", "category": "fintech", "jurisdiction": "US", "enabled": false, "verified": "FAILED: returns an HTML page; American Banker feeds may need a subscription"},
+
+    {"name": "Thoughtworks Insights", "url": "https://www.thoughtworks.com/rss/insights.xml", "source_type": "article", "category": "delivery", "jurisdiction": "Global", "enabled": true, "verified": "ok"},
+    {"name": "Martin Fowler", "url": "https://martinfowler.com/feed.atom", "source_type": "article", "category": "delivery", "jurisdiction": "Global", "enabled": true, "verified": "ok"},
+    {"name": "Simon Willison", "url": "https://simonwillison.net/atom/everything/", "source_type": "article", "category": "ai", "jurisdiction": "Global", "enabled": true, "verified": "ok"},
+    {"name": "OpenAI News", "url": "https://openai.com/news/rss.xml", "source_type": "article", "category": "ai", "jurisdiction": "Global", "enabled": true, "verified": "ok"},
+    {"name": "Anthropic News", "url": "https://www.anthropic.com/news", "source_type": "article", "category": "ai", "jurisdiction": "Global", "enabled": false, "verified": "FAILED: no official RSS feed found; add a third-party feed URL if you want one"},
+
+    {"name": "Krebs on Security", "url": "https://krebsonsecurity.com/feed/", "source_type": "article", "category": "cyber", "jurisdiction": "Global", "enabled": true, "verified": "ok"},
+    {"name": "The Record (Recorded Future News)", "url": "https://therecord.media/feed/", "source_type": "article", "category": "cyber", "jurisdiction": "Global", "enabled": true, "verified": "ok"},
+    {"name": "BleepingComputer", "url": "https://www.bleepingcomputer.com/feed/", "source_type": "article", "category": "cyber", "jurisdiction": "Global", "enabled": true, "verified": "ok"},
+    {"name": "Schneier on Security", "url": "https://www.schneier.com/feed/atom/", "source_type": "article", "category": "cyber", "jurisdiction": "Global", "enabled": true, "verified": "ok"},
+    {"name": "NCSC Ireland: Alerts & Advisories", "url": "https://www.ncsc.gov.ie/news/alerts.rss", "source_type": "advisory", "category": "cyber", "jurisdiction": "IE", "enabled": true, "verified": "ok"},
+    {"name": "ENISA News", "url": "https://www.enisa.europa.eu/news", "source_type": "advisory", "category": "cyber", "jurisdiction": "EU", "enabled": false, "verified": "FAILED: ENISA publishes no news RSS feed; only third-party scrapers exist"},
+
+    {"name": "Security Now", "url": "https://feeds.twit.tv/sn.xml", "source_type": "podcast", "category": "cyber", "jurisdiction": "Global", "enabled": true, "verified": "ok"},
+    {"name": "Risky Business", "url": "https://risky.biz/feeds/risky-business/", "source_type": "podcast", "category": "cyber", "jurisdiction": "Global", "enabled": true, "verified": "ok"},
+    {"name": "SANS Internet Stormcast", "url": "https://isc.sans.edu/dailypodcast.xml", "source_type": "podcast", "category": "cyber", "jurisdiction": "Global", "enabled": true, "verified": "ok"},
+    {"name": "CyberWire Daily", "url": "https://feeds.megaphone.fm/cyberwire-daily-podcast", "source_type": "podcast", "category": "cyber", "jurisdiction": "Global", "enabled": true, "verified": "ok"}
+  ]
+}

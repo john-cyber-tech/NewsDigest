@@ -1,0 +1,62 @@
+name: Daily digest
+
+on:
+  schedule:
+    - cron: "15 6 * * 1-5"      # 06:15 UTC weekdays (06:15 Dublin in winter, 07:15 in summer)
+  workflow_dispatch:            # "Run workflow" button = on-demand briefing
+    inputs:
+      only:
+        description: "Limit to feeds matching (e.g. cyber, regulatory, podcast). Blank = all"
+        required: false
+        default: ""
+
+permissions:
+  contents: write               # commits output/ and the state DB back to the repo
+
+concurrency:
+  group: digest
+  cancel-in-progress: false
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      - name: Build briefing
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ONLY: ${{ github.event.inputs.only }}
+          TRIGGER: ${{ github.event_name }}
+        run: |
+          if [ -n "$ONLY" ]; then
+            read -ra FILTER <<< "$ONLY"
+            python -m newsdigest run --trigger "$TRIGGER" --only "${FILTER[@]}"
+          else
+            python -m newsdigest run --trigger "$TRIGGER"
+          fi
+
+      # Runs even when the verifier rejects the draft (exit 3), so summaries and the report are kept.
+      - name: Save briefing and state
+        if: ${{ !cancelled() }}
+        run: |
+          git config user.name  "newsdigest-bot"
+          git config user.email "newsdigest-bot@users.noreply.github.com"
+          git add -f output/ newsdigest.db
+          git commit -m "Briefing $(date -u +%Y-%m-%d)" || echo "nothing to commit"
+          git push
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: briefing
+          path: |
+            output/latest.*
+            output/verification-*.md
+            output/rejected/
+          if-no-files-found: ignore

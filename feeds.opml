@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+<head><title>NewsDigest feeds</title></head>
+<body>
+  <outline text="regulatory">
+    <outline type="rss" text="Central Bank of Ireland: News &amp; Media" xmlUrl="https://www.centralbank.ie/feeds/news-media-feed" category="advisory"/>
+    <outline type="rss" text="Central Bank of Ireland: Markets Updates" xmlUrl="https://www.centralbank.ie/feeds/markets-updates-feed" category="advisory"/>
+    <outline type="rss" text="ECB Banking Supervision: Press" xmlUrl="https://www.bankingsupervision.europa.eu/rss/press.html" category="advisory"/>
+    <outline type="rss" text="ECB Banking Supervision: Publications" xmlUrl="https://www.bankingsupervision.europa.eu/rss/pub.html" category="advisory"/>
+    <outline type="rss" text="European Banking Authority: News &amp; Press" xmlUrl="https://www.eba.europa.eu/news-press/news/rss.xml" category="advisory"/>
+  </outline>
+  <outline text="fintech">
+    <outline type="rss" text="Finextra Headlines" xmlUrl="https://www.finextra.com/rss/headlines.aspx" category="article"/>
+    <outline type="rss" text="Banking Dive" xmlUrl="https://www.bankingdive.com/feeds/news/" category="article"/>
+  </outline>
+  <outline text="delivery">
+    <outline type="rss" text="Thoughtworks Insights" xmlUrl="https://www.thoughtworks.com/rss/insights.xml" category="article"/>
+    <outline type="rss" text="Martin Fowler" xmlUrl="https://martinfowler.com/feed.atom" category="article"/>
+  </outline>
+  <outline text="ai">
+    <outline type="rss" text="Simon Willison" xmlUrl="https://simonwillison.net/atom/everything/" category="article"/>
+    <outline type="rss" text="OpenAI News" xmlUrl="https://openai.com/news/rss.xml" category="article"/>
+  </outline>
+  <outline text="cyber">
+    <outline type="rss" text="Krebs on Security" xmlUrl="https://krebsonsecurity.com/feed/" category="article"/>
+    <outline type="rss" text="The Record (Recorded Future News)" xmlUrl="https://therecord.media/feed/" category="article"/>
+    <outline type="rss" text="BleepingComputer" xmlUrl="https://www.bleepingcomputer.com/feed/" category="article"/>
+    <outline type="rss" text="Schneier on Security" xmlUrl="https://www.schneier.com/feed/atom/" category="article"/>
+    <outline type="rss" text="NCSC Ireland: Alerts &amp; Advisories" xmlUrl="https://www.ncsc.gov.ie/news/alerts.rss" category="advisory"/>
+    <outline type="rss" text="Security Now" xmlUrl="https://feeds.twit.tv/sn.xml" category="podcast"/>
+    <outline type="rss" text="Risky Business" xmlUrl="https://risky.biz/feeds/risky-business/" category="podcast"/>
+    <outline type="rss" text="SANS Internet Stormcast" xmlUrl="https://isc.sans.edu/dailypodcast.xml" category="podcast"/>
+    <outline type="rss" text="CyberWire Daily" xmlUrl="https://feeds.megaphone.fm/cyberwire-daily-podcast" category="podcast"/>
+  </outline>
+</body>
+</opml>
