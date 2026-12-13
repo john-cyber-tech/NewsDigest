@@ -238,7 +238,7 @@ def _db_tools(conn, s: Settings) -> tuple[list[dict], dict]:
 
 def _profile(s: Settings) -> str:
     """Reader profile paragraph shared by the researcher and digest-writer prompts."""
-    interests = "\n".join(f"- {i}" for i in s.interests)
+    interests = "\n".join(f"- {i}" for i in s.all_interests())
     return (f"The reader is a {s.role} focused on {', '.join(s.jurisdictions)}. "
             f"Items outside these jurisdictions matter when they show a pattern peers will face.\n\nReader interests:\n{interests}")
 
@@ -321,12 +321,17 @@ def _candidates(entries: list[Entry]) -> str:
     return "\n".join(out)
 
 
-def _research_task(fmt: Format, entries: list[Entry], when: datetime) -> str:
-    """Researcher's user turn: today's date, the goal for this format and the candidates."""
+def _focus_note(focus) -> str:
+    """The focus paragraph for a ``--focus`` run (empty otherwise). Goes in user turns, never the cached system prompts."""
+    return f"\n\n<focus>\n{focus.prompt()}\n</focus>" if focus else ""
+
+
+def _research_task(fmt: Format, entries: list[Entry], when: datetime, focus=None) -> str:
+    """Researcher's user turn: today's date, the goal for this format, any focus and the candidates."""
     goal = ("Select the 2-4 items that would make the strongest LinkedIn post for this reader, connected by one takeaway."
             if fmt == "linkedin" else
             "Select up to 8 items that matter most today for the editor's brief at the top of the briefing.")
-    return f"Today is {when:%A %d %B %Y}. {goal}\n\nCandidate items:\n\n{_candidates(entries)}"
+    return f"Today is {when:%A %d %B %Y}. {goal}{_focus_note(focus)}\n\nCandidate items:\n\n{_candidates(entries)}"
 
 
 def _sources(entries: list[Entry], brief: ResearchBrief) -> str:
@@ -337,10 +342,10 @@ def _sources(entries: list[Entry], brief: ResearchBrief) -> str:
     return "\n".join(lines)
 
 
-def _writer_task(fmt: Format, brief: ResearchBrief, entries: list[Entry], when: datetime) -> str:
-    """Controller's first user turn: the source list and the full research brief as JSON."""
+def _writer_task(fmt: Format, brief: ResearchBrief, entries: list[Entry], when: datetime, focus=None) -> str:
+    """Controller's first user turn: any focus, the source list and the full research brief as JSON."""
     what = "the LinkedIn post" if fmt == "linkedin" else "the editor's brief"
-    return (f"Today is {when:%A %d %B %Y}. Write {what} from this research brief.\n\n"
+    return (f"Today is {when:%A %d %B %Y}. Write {what} from this research brief.{_focus_note(focus)}\n\n"
             f"<sources>\n{_sources(entries, brief)}\n</sources>\n\n<research_brief>\n{brief.model_dump_json(indent=1)}\n</research_brief>")
 
 
@@ -383,13 +388,13 @@ def _verify(client, s: Settings, conn, fmt: Format, text: str, sources: str, whe
                      schema=Verification, effort=s.verifier_effort)
 
 
-def research(client, s: Settings, conn, fmt: Format, entries: list[Entry], when: datetime) -> ResearchBrief:
+def research(client, s: Settings, conn, fmt: Format, entries: list[Entry], when: datetime, focus=None) -> ResearchBrief:
     """Run the researcher. Drops any selected id that isn't a candidate; fails if nothing usable remains."""
     tools, handlers = _db_tools(conn, s)
     if s.web_tools:
         tools += [WEB_SEARCH, WEB_FETCH]
     tools.append(_submit_tool("submit_research", "Submit the research brief for the writer.", ResearchBrief))
-    brief = run_agent(client, s, role="researcher", system=research_system(s), user=_research_task(fmt, entries, when),
+    brief = run_agent(client, s, role="researcher", system=research_system(s), user=_research_task(fmt, entries, when, focus),
                       tools=tools, handlers=handlers, submit="submit_research", schema=ResearchBrief,
                       effort=s.research_effort)
     known = {e.id for e in entries}
@@ -407,8 +412,12 @@ def pick(rows, s: Settings) -> list[Entry]:
     return entries[: s.top_n]
 
 
-def produce(fmt: Format, rows, conn, s: Settings, when: datetime, client: anthropic.Anthropic | None = None) -> Outcome | None:
+def produce(fmt: Format, rows, conn, s: Settings, when: datetime, client: anthropic.Anthropic | None = None,
+            focus=None) -> Outcome | None:
     """The controller. Research, write, verify, revise. Returns None when nothing is relevant enough to write about.
+
+    ``focus`` (a :class:`newsdigest.focus.Focus`) steers the researcher and writer; the caller has already narrowed
+    ``rows`` to it. The verifier never sees the focus: it checks facts, not editorial choices.
 
     The returned Outcome is approved only if the last verification passed :func:`is_approved`. Publishing is the
     caller's job (cli._produce), and it must check ``Outcome.approved`` first.
@@ -419,12 +428,12 @@ def produce(fmt: Format, rows, conn, s: Settings, when: datetime, client: anthro
     client = client or anthropic.Anthropic()
 
     log.info("researcher: %d candidate items", len(entries))
-    brief = research(client, s, conn, fmt, entries, when)
+    brief = research(client, s, conn, fmt, entries, when, focus)
     log.info("researcher: %d items selected, %d facts, %d gaps", len(brief.selected_item_ids), len(brief.facts), len(brief.gaps))
 
     schema = LinkedInPost if fmt == "linkedin" else DigestBrief
     writer_sys = [{"type": "text", "text": writer_system(s, fmt), "cache_control": {"type": "ephemeral"}}]
-    convo: list[dict] = [{"role": "user", "content": _writer_task(fmt, brief, entries, when)}]
+    convo: list[dict] = [{"role": "user", "content": _writer_task(fmt, brief, entries, when, focus)}]
     sources = _sources(entries, brief)
     selected = [e for e in entries if e.id in set(brief.selected_item_ids)]
     outcome = None

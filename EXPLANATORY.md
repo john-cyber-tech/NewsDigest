@@ -1,6 +1,6 @@
 # NewsDigest: how it works and where it stands
 
-_Status as of 12 December 2026, version 0.2.0._
+_Status as of 13 December 2026, version 0.3.0._
 
 This document explains the design of NewsDigest: what each part does, why it was built that way, and what is
 still open. For setup and day-to-day commands, see [README.md](README.md). For rules that Claude Code follows
@@ -22,9 +22,10 @@ It runs **on demand** (the owner's explicit requirement) and on a schedule (cron
 | Per-item summaries | Built and tested offline (request shape checked against a mocked API) |
 | Agentic stage: research agent, controller, verifier | **Built in 0.2.0** and tested offline with a scripted API conversation |
 | Publish gate (only approved output is published) | Built and tested |
+| Configurable buckets and focused briefings (`--focus`) | **Built in 0.3.0** and tested offline |
 | Digest rendering (Markdown + HTML) and LinkedIn output | Built and tested; the digest now carries the verified editor's brief |
 | Code documentation | Every module, class and function has a docstring; non-obvious logic has inline comments |
-| Offline test suite | 17 tests, all passing, no network or API calls |
+| Offline test suite | 29 tests, all passing, no network or API calls |
 | **Live run against the Claude API and real feeds** | **Not done yet.** The build environment had no feed access and no API key |
 
 ### What to do first on a real machine
@@ -84,8 +85,13 @@ One structured-output request per new item, validated against a Pydantic schema.
 tags, a bucket, a 1–10 relevance score, the jurisdiction, an action, a deadline and, for podcasts, a
 "Listen if…" line.
 
-- The system prompt holds only the reader profile, so it is identical for every item and served from the
-  prompt cache.
+- The buckets come from `[[buckets]]` in `config.toml`. `summary_model()` builds the schema per run with the
+  bucket field as an enum of the configured names, so the model can't return a bucket that doesn't exist.
+- The system prompt holds only config: the profile, every interest (profile plus topics), the bucket
+  descriptions and the topics' tags as preferred tags. It is identical for every item and served from the
+  prompt cache. Editing config.toml changes it, which costs one cache write.
+- `resummarize()` (the `reclassify` command) re-buckets stored items after a bucket edit. A failed call
+  keeps the old summary instead of marking the item failed.
 - Effort is `low`, because this is a classification and summary job.
 - Failures are recorded per item and can be re-queued with `retry-failed`.
 
@@ -119,10 +125,27 @@ This is the 0.2.0 change. Three roles, each with its own conversation:
   command exits with code 3.
 - **Every run** writes `output/verification-<format>-<date-time>.md` as an audit trail.
 
-### 3.5 Delivery (`render.py`, `linkedin.py`)
+### 3.5 Focused briefings (`focus.py`)
+
+`--focus <topic> [<topic> ...]` narrows a run to named topics from `[topics.<key>]`. Combining several
+topics takes their union. A `Focus` decides three things, each tested on its own:
+
+- **Which feeds to fetch:** the topics' `categories` and `feeds`. If any chosen topic names neither (it
+  matches by bucket or tag only), every feed is fetched.
+- **Which stored items to include:** items from those sources, in those buckets, or with a matching tag.
+  Tags match on whole words, ignoring case, spaces, hyphens and plurals, so "ai" doesn't match "email".
+- **The focus note:** given to the researcher and the writer in their user turns. It is never put in a
+  system prompt, so the cache keeps working, and never shown to the verifier, which checks facts only.
+
+A focused run marks only its own items delivered and writes `digest-<focus>-<date>.*` / `latest-<focus>.*`.
+Relevance is not re-scored per focus (see section 4).
+
+### 3.6 Delivery (`render.py`, `linkedin.py`)
 
 - **Digest:** an approved editor's brief, with a "fact-checked: N claims" note, followed by Must read,
-  Deadlines spotted, one section per bucket, Podcasts and Also seen. The HTML is a single self-contained file.
+  Deadlines spotted, one section per configured bucket (config order, Other last, colours from config),
+  Podcasts and Also seen. An item whose stored bucket no longer exists is shown under Other. The HTML is a
+  single self-contained file.
 - **LinkedIn:** a text file and an HTML page with a copy button and the source links. The app never posts
   anything.
 
@@ -139,6 +162,10 @@ This is the 0.2.0 change. Three roles, each with its own conversation:
 | Messages API run from our own code rather than Claude Managed Agents | Fits the local SQLite store, offline tests and GitHub Actions schedule. Managed Agents remains an option: Anthropic would host the loop and a sandbox, but it's in beta, bills session runtime and would need the database mounted |
 | Effort: researcher `low`, writer and verifier `medium` | Research is mostly reading and selecting; writing and claim checking benefit from more care. All three can be changed in `config.toml` |
 | System prompts contain no per-run data and are prompt-cached | Dates, titles and items change every run; keeping them in the user turn keeps the cache working |
+| Buckets and topics live in `config.toml`, validated at startup | The owner wants to edit them without touching code. Validation turns a typo into a clear error (exit 2) instead of an empty briefing |
+| A focus filters items; it doesn't re-score them | Scoring once against every interest (profile plus all topics) means a focused run costs nothing extra beyond summarising new items. Re-scoring per focus would cost a full run each time. Revisit if focused briefings rank badly |
+| Topics match on source, bucket and tag | Sources alone would miss a ransomware story on a fintech feed. Buckets alone can't express payments, which crosses buckets. Tags fill that gap, and the topics' tags are offered to the summariser so its tags line up |
+| A focused run marks only its own items delivered | Everything else still reaches the next full briefing |
 | A rejected digest leaves items undelivered | The next run gets another chance to cover them; nothing unverified reaches the reader |
 
 ## 5. Known gaps and limitations
@@ -159,6 +186,10 @@ This is the 0.2.0 change. Three roles, each with its own conversation:
   Message Batches API or a small thread pool.
 - GitHub Actions commits `newsdigest.db` and `output/` back to the repository, which only suits a private repo.
 - The sample briefing in `samples/` predates 0.2.0 and has no editor's brief section.
+- Tags are written by the model, so tag matching for topics is only as consistent as the model's tagging.
+  Offering topic tags as preferred tags helps; check a few focused briefings for misses.
+- Items summarised before 0.3.0 were scored without the topics' extra interests. `reclassify --all
+  --last-days N` re-scores them if needed (API calls).
 
 ## 6. Code documentation conventions
 
@@ -170,6 +201,19 @@ This is the 0.2.0 change. Three roles, each with its own conversation:
 - Every test has a one-line docstring saying what it proves.
 
 ## 7. Change log
+
+### 0.3.0 (13 December 2026)
+
+- Buckets are now configured in `config.toml` (`[[buckets]]`: name, description, colour). The summary schema,
+  the prompt, section order and card colours all follow the config. "Other" is always last.
+- Named topics (`[topics.<key>]`: categories, feeds, buckets, tags, interests) and `--focus` on `run` and
+  `render`, for one topic or a combination. New module `newsdigest/focus.py`.
+- Starter topics: cyber, regulatory, payments, delivery, ai.
+- New commands: `topics` (list and check) and `reclassify` (re-bucket stored items after a bucket edit).
+- Config validation at startup. Config errors and unknown topics exit with code 2.
+- Focused output files: `digest-<focus>-<date>.*`, `latest-<focus>.*`, `linkedin-<focus>-<date>.*`.
+- `/digest` routes topic names to `--focus`. The GitHub Actions workflow has a `focus` input.
+- Tests grew from 17 to 29 (`tests/test_focus.py`).
 
 ### 0.2.0 (12 December 2026)
 

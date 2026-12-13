@@ -42,10 +42,10 @@ button#copy{border:1px solid var(--fg);background:var(--fg);color:var(--bg);bord
 """
 
 
-def to_html(post: LinkedInPost, entries: list[Entry], when: datetime, checked: int = 0) -> str:
+def to_html(post: LinkedInPost, entries: list[Entry], when: datetime, checked: int = 0, focus_label: str = "") -> str:
     """HTML page with the editable post, word/character count, verification note and the source links."""
     text = to_text(post)
-    title = f"LinkedIn draft, {when:%A %d %B %Y}"
+    title = f"LinkedIn draft{': ' + focus_label if focus_label else ''}, {when:%A %d %B %Y}"
     sources = "".join(f'<li><a href="{_e(e.url)}" target="_blank" rel="noopener">{_e(e.title)}</a> '
                       f'<span class="meta">({_e(e.feed)}, {e.s["relevance"]}/10)</span></li>' for e in entries)
     body = (f"<h1>{_e(title)}</h1>"
@@ -58,15 +58,21 @@ def to_html(post: LinkedInPost, entries: list[Entry], when: datetime, checked: i
             f"<title>{_e(title)}</title><style>{CSS}{EXTRA_CSS}</style></head><body><main>{body}</main><script>{JS}</script></body></html>")
 
 
-def write_outputs(post: LinkedInPost, entries: list[Entry], out_dir: Path, when: datetime, checked: int = 0) -> tuple[Path, Path]:
-    """Write linkedin-<date>.txt/.html (time suffix on a second run that day) and latest-linkedin.*."""
+def write_outputs(post: LinkedInPost, entries: list[Entry], out_dir: Path, when: datetime, checked: int = 0,
+                  focus=None) -> tuple[Path, Path]:
+    """Write linkedin-<date>.txt/.html (time suffix on a second run that day) and latest-linkedin.*.
+
+    A focused run writes linkedin-<focus>-<date>.* and latest-linkedin-<focus>.* instead.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"linkedin-{when:%Y-%m-%d}"
+    prefix = f"linkedin-{focus.slug}" if focus else "linkedin"
+    latest = f"latest-linkedin-{focus.slug}" if focus else "latest-linkedin"
+    stem = f"{prefix}-{when:%Y-%m-%d}"
     if (out_dir / f"{stem}.txt").exists():
-        stem = f"linkedin-{when:%Y-%m-%d-%H%M}"
+        stem = f"{prefix}-{when:%Y-%m-%d-%H%M}"
     txt, ht = out_dir / f"{stem}.txt", out_dir / f"{stem}.html"
     txt.write_text(to_text(post))
-    ht.write_text(to_html(post, entries, when, checked))
-    shutil.copyfile(txt, out_dir / "latest-linkedin.txt")
-    shutil.copyfile(ht, out_dir / "latest-linkedin.html")
+    ht.write_text(to_html(post, entries, when, checked, focus.label if focus else ""))
+    shutil.copyfile(txt, out_dir / f"{latest}.txt")
+    shutil.copyfile(ht, out_dir / f"{latest}.html")
     return txt, ht

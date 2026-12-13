@@ -39,3 +39,84 @@ verifier_effort = "medium"  # fact-checker in its own fresh context, sees only t
 max_revisions = 2           # controller rewrites after a failed check, then gives up (output marked rejected)
 max_agent_turns = 20        # tool-call turns per agent before it is told to submit
 web_tools = true            # web_search for the researcher, web_fetch for researcher and verifier
+
+# ---------------------------------------------------------------------------------------------------------------
+# Briefing sections. The model puts each item in exactly one bucket, guided by its description. Add, rename,
+# reorder or remove freely; "Other" is always added at the end. colour is the card border (#rrggbb, optional).
+# After renaming or removing a bucket, run `python -m newsdigest reclassify` to re-bucket stored items.
+# ---------------------------------------------------------------------------------------------------------------
+[[buckets]]
+name = "Regulatory Action Required"
+description = "New rules, consultations and their deadlines, supervisory letters, Dear CEO letters, enforcement that creates work for a bank."
+colour = "#b3261e"
+
+[[buckets]]
+name = "Competitor / Peer Move"
+description = "A named bank or fintech migrating core systems, launching digital products, signing vendor/fintech partnerships, restructuring tech programmes."
+colour = "#7a4cc2"
+
+[[buckets]]
+name = "Delivery & Tech Pattern"
+description = "Operating model shifts, agile/governance practice, architecture and legacy-modernisation lessons, AI tooling for delivery."
+colour = "#0b5c4a"
+
+[[buckets]]
+name = "Cyber & Security"
+description = "Threats, vulnerabilities, breaches, fraud campaigns and security advisories."
+colour = "#b86e00"
+
+# ---------------------------------------------------------------------------------------------------------------
+# Topics for focused briefings: `run --focus cyber`, or several at once: `--focus cyber regulatory`.
+#   categories / feeds  whole sources (feeds.json category or feed name): fetched on a focused run, all items kept
+#   buckets / tags      items from ANY stored source in these buckets or carrying these tags are included too
+#   interests           steer the researcher and writer for this focus; also added to relevance scoring
+# A topic with no categories or feeds fetches every feed. `python -m newsdigest topics` lists and checks these.
+# ---------------------------------------------------------------------------------------------------------------
+[topics.cyber]
+label = "Cybersecurity"
+categories = ["cyber"]
+buckets = ["Cyber & Security"]
+tags = ["ransomware", "fraud", "phishing", "vulnerability", "zero-day", "breach", "ddos", "tlpt"]
+interests = [
+  "Cyber threats to financial services: fraud, ransomware, critical vulnerabilities",
+  "DORA ICT incident reporting and threat-led penetration testing (TLPT)",
+]
+
+[topics.regulatory]
+label = "Regulation & supervision"
+categories = ["regulatory"]
+buckets = ["Regulatory Action Required"]
+tags = ["dora", "sear", "iaf", "consumer-protection", "ai-act", "ssm"]
+interests = [
+  "DORA, operational resilience and ICT third-party risk",
+  "Central Bank of Ireland supervisory priorities, SEAR / Individual Accountability Framework, consumer protection code",
+  "ECB/SSM supervisory expectations, IT and cyber risk, governance",
+]
+
+[topics.payments]
+label = "Payments"
+# No categories: payments news turns up across regulatory and fintech feeds, so this topic matches by tag.
+tags = ["psd3", "psr", "payments", "instant-payments", "sepa", "iso20022", "open-banking", "fida", "digital-euro"]
+interests = [
+  "EBA technical standards, PSD3/PSR, instant payments, ISO 20022, AI Act in financial services",
+  "Instant Payments Regulation, verification of payee, digital euro and open finance (FIDA)",
+]
+
+[topics.delivery]
+label = "Delivery & modernisation"
+categories = ["delivery"]
+buckets = ["Delivery & Tech Pattern"]
+tags = ["core-banking", "cloud-migration", "legacy-modernisation", "platform-engineering", "agile"]
+interests = [
+  "Core banking modernisation, cloud migration, vendor partnerships at European banks",
+  "Programme governance, agile at scale, platform engineering, legacy modernisation",
+]
+
+[topics.ai]
+label = "AI in delivery"
+categories = ["ai"]
+tags = ["ai", "llm", "genai", "ai-agents", "coding-agents", "ai-act"]
+interests = [
+  "AI coding agents and LLMs in software delivery, testing and compliance",
+  "AI Act obligations for banks using AI",
+]

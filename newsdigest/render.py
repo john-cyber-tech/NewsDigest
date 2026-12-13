@@ -3,6 +3,12 @@
 Layout, top to bottom: the verified editor's brief (when the agentic stage approved one), Must read (8+/10,
 non-podcast, top 5), Deadlines spotted, one section per bucket, Podcasts, and "Also seen" (below min_relevance).
 
+Bucket sections, their order and colours come from ``[[buckets]]`` in config.toml ("Other" always last). An item
+whose stored bucket no longer exists (after a rename) is shown under "Other" until ``reclassify`` re-buckets it.
+
+A focused run (``--focus``) gets its label in the title and its own files (``digest-<focus>-<date>.*`` and
+``latest-<focus>.*``), so it never replaces the main ``latest.*``.
+
 Rendering is deterministic and makes no API calls. The HTML is a single self-contained file (inline CSS and JS,
 bucket filter chips, dark mode) so it can be opened from disk, emailed or served by GitHub Pages.
 """
@@ -10,17 +16,35 @@ from __future__ import annotations
 
 import html
 import json
+import re
 import shutil
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from .summarize import BUCKETS
+from .config import DEFAULT_BUCKETS, OTHER, Bucket
 
-# "Other" always goes last; the rest keep the order defined in summarize.Bucket.
-BUCKET_ORDER = [b for b in BUCKETS if b != "Other"] + ["Other"]
-# CSS-safe slug per bucket, used for colour classes and the filter chips.
-SLUG = {b: b.lower().replace(" / ", "-").replace(" & ", "-").replace(" ", "-") for b in BUCKETS}
+TITLE = "Banking Delivery Briefing"
+
+
+def slug(name: str) -> str:
+    """CSS-safe slug for a bucket name, used for colour classes and the filter chips."""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "bucket"
+
+
+def order(buckets: list[Bucket] | None) -> list[str]:
+    """Bucket names in display order with "Other" last; the built-in defaults when ``buckets`` is None."""
+    return [b.name for b in (buckets or DEFAULT_BUCKETS) if b.name != OTHER] + [OTHER]
+
+
+def bucket_css(buckets: list[Bucket] | None) -> str:
+    """One CSS rule per bucket setting the card border colour (``--b``) from config."""
+    return "".join(f".b-{slug(b.name)}{{--b:{b.colour}}}" for b in (buckets or DEFAULT_BUCKETS) if b.colour)
+
+
+def title_for(when: datetime, focus_label: str = "") -> str:
+    """Page title, with the focus label when the run was focused."""
+    return f"{TITLE}{': ' + focus_label if focus_label else ''}, {when:%A %d %B %Y}"
 
 
 @dataclass
@@ -42,15 +66,21 @@ class Entry:
                    (r["published_at"] or "")[:10], json.loads(r["summary_json"]))
 
 
-def split(rows, min_relevance: int, top_n: int):
-    """Sort rows into the briefing's sections. Returns (must_read, by_bucket, podcasts, deadlines, also_seen)."""
+def split(rows, min_relevance: int, top_n: int, buckets: list[Bucket] | None = None):
+    """Sort rows into the briefing's sections. Returns (must_read, by_bucket, podcasts, deadlines, also_seen).
+
+    ``by_bucket`` is keyed in display order. Items whose bucket is not configured any more go under "Other".
+    """
+    names = order(buckets)
     entries = [Entry.from_row(r) for r in rows]
     entries.sort(key=lambda e: (e.s["relevance"], e.published), reverse=True)
     main = [e for e in entries if e.s["relevance"] >= min_relevance][:top_n]
     rest = [e for e in entries if e not in main]
     podcasts = [e for e in main if e.source_type == "podcast"]
     articles = [e for e in main if e.source_type != "podcast"]
-    by_bucket = {b: [e for e in articles if e.s["bucket"] == b] for b in BUCKET_ORDER}
+    by_bucket = {b: [] for b in names}
+    for e in articles:
+        by_bucket[e.s["bucket"] if e.s["bucket"] in by_bucket else OTHER].append(e)
     must = [e for e in articles if e.s["relevance"] >= 8][:5]
     deadlines = sorted([e for e in main if e.s.get("deadline")], key=lambda e: e.s["deadline"])
     return must, by_bucket, podcasts, deadlines, rest
@@ -58,15 +88,17 @@ def split(rows, min_relevance: int, top_n: int):
 
 # ---------------- Markdown ----------------
 
-def to_markdown(rows, when: datetime, min_relevance: int, top_n: int, brief=None, checked: int = 0) -> str:
+def to_markdown(rows, when: datetime, min_relevance: int, top_n: int, brief=None, checked: int = 0,
+                buckets: list[Bucket] | None = None, focus_label: str = "") -> str:
     """Render the briefing as Markdown.
 
     ``brief`` is an approved ``agents.DigestBrief`` (or None for a plain render); ``checked`` is how many claims
-    the verifier confirmed, shown under the brief.
+    the verifier confirmed, shown under the brief. ``buckets`` sets the sections (config order);
+    ``focus_label`` names the focus of a ``--focus`` run in the title.
     """
-    must, by_bucket, podcasts, deadlines, rest = split(rows, min_relevance, top_n)
+    must, by_bucket, podcasts, deadlines, rest = split(rows, min_relevance, top_n, buckets)
     total = sum(len(v) for v in by_bucket.values()) + len(podcasts)
-    L = [f"# Banking Delivery Briefing, {when:%A %d %B %Y}", "",
+    L = [f"# {title_for(when, focus_label)}", "",
          f"_{total} items selected from {len(rows)} new. Generated {when:%H:%M}._", ""]
     if not rows:
         L += ["Nothing new since the last briefing.", ""]
@@ -89,8 +121,7 @@ def to_markdown(rows, when: datetime, min_relevance: int, top_n: int, brief=None
         L += [f"| {e.s['deadline']} | [{_md_cell(e.title)}]({e.url}) | {_md_cell(e.s.get('action') or '')} |" for e in deadlines]
         L.append("")
 
-    for bucket in BUCKET_ORDER:
-        items = by_bucket[bucket]
+    for bucket, items in by_bucket.items():
         if not items:
             continue
         L += [f"## {bucket} ({len(items)})", ""]
@@ -133,7 +164,7 @@ def _md_cell(s: str) -> str:
 # Shared stylesheet; linkedin.py reuses it so both pages look alike.
 CSS = """
 :root{--bg:#fafaf8;--fg:#1d1d1b;--muted:#6b6b66;--line:#e4e2dc;--card:#fff;--accent:#0b5c4a;
---reg:#b3261e;--peer:#7a4cc2;--deliv:#0b5c4a;--cyber:#b86e00;--other:#6b6b66}
+--other:#6b6b66}
 @media (prefers-color-scheme:dark){:root{--bg:#141413;--fg:#ecebe6;--muted:#9c9a93;--line:#2c2b28;--card:#1c1c1a;--accent:#5fc3a6}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif}
 main{max-width:860px;margin:0 auto;padding:32px 20px 80px}
@@ -150,7 +181,6 @@ h1{font-size:1.7rem;margin:0 0 4px}h2{font-size:1.15rem;margin:36px 0 12px;paddi
 .score{float:right;font-weight:600;font-size:.85rem;color:var(--muted)}
 .must li{margin-bottom:6px}table{border-collapse:collapse;width:100%;font-size:.9rem}td,th{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
 .also{font-size:.9rem;color:var(--muted)}.also a{color:inherit}
-.b-regulatory-action-required{--b:var(--reg)}.b-competitor-peer-move{--b:var(--peer)}.b-delivery-tech-pattern{--b:var(--deliv)}.b-cyber-security{--b:var(--cyber)}
 .hidden{display:none}a{color:var(--accent)}
 """
 
@@ -186,17 +216,19 @@ def _card(e: Entry, bucket_slug: str) -> str:
     return "".join(parts)
 
 
-def to_html(rows, when: datetime, min_relevance: int, top_n: int, brief=None, checked: int = 0) -> str:
+def to_html(rows, when: datetime, min_relevance: int, top_n: int, brief=None, checked: int = 0,
+            buckets: list[Bucket] | None = None, focus_label: str = "") -> str:
     """Render the briefing as one self-contained HTML page. Same sections and arguments as :func:`to_markdown`."""
-    must, by_bucket, podcasts, deadlines, rest = split(rows, min_relevance, top_n)
+    must, by_bucket, podcasts, deadlines, rest = split(rows, min_relevance, top_n, buckets)
     total = sum(len(v) for v in by_bucket.values()) + len(podcasts)
-    title = f"Banking Delivery Briefing, {when:%A %d %B %Y}"
+    title = title_for(when, focus_label)
+    known = set(by_bucket)
     body = [f"<h1>{_e(title)}</h1>",
             f'<p class="sub">{total} items selected from {len(rows)} new · generated {when:%H:%M} · <a href="index.html">archive</a></p>']
     if not rows:
         body.append("<p>Nothing new since the last briefing.</p>")
     else:
-        chips = [(b, SLUG[b], len(by_bucket[b])) for b in BUCKET_ORDER if by_bucket[b]]
+        chips = [(b, slug(b), len(items)) for b, items in by_bucket.items() if items]
         if podcasts:
             chips.append(("Podcasts", "podcasts", len(podcasts)))
         body.append('<nav class="chips">' + "".join(
@@ -213,34 +245,42 @@ def to_html(rows, when: datetime, min_relevance: int, top_n: int, brief=None, ch
             body.append("<section><h2>Deadlines spotted</h2><table><tr><th>Date</th><th>Item</th><th>Action</th></tr>" + "".join(
                 f'<tr><td>{_e(e.s["deadline"])}</td><td><a href="{_e(e.url)}">{_e(e.title)}</a></td><td>{_e(e.s.get("action"))}</td></tr>'
                 for e in deadlines) + "</table></section>")
-        for b in BUCKET_ORDER:
-            if by_bucket[b]:
-                body.append(f'<section data-b="{SLUG[b]}"><h2>{_e(b)} ({len(by_bucket[b])})</h2>'
-                            + "".join(_card(e, SLUG[b]) for e in by_bucket[b]) + "</section>")
+        for b, items in by_bucket.items():
+            if items:
+                body.append(f'<section data-b="{slug(b)}"><h2>{_e(b)} ({len(items)})</h2>'
+                            + "".join(_card(e, slug(b)) for e in items) + "</section>")
         if podcasts:
             body.append(f'<section data-b="podcasts"><h2>Podcasts ({len(podcasts)})</h2>'
-                        + "".join(_card(e, SLUG[e.s["bucket"]]) for e in podcasts) + "</section>")
+                        + "".join(_card(e, slug(e.s["bucket"] if e.s["bucket"] in known else OTHER)) for e in podcasts)
+                        + "</section>")
         if rest:
             body.append(f'<section class="also"><h2>Also seen ({len(rest)})</h2><ul>' + "".join(
                 f'<li><a href="{_e(e.url)}">{_e(e.title)}</a> ({_e(e.feed)}, {e.s["relevance"]}/10)</li>' for e in rest) + "</ul></section>")
     return (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f"<title>{_e(title)}</title><style>{CSS}</style></head><body><main>{''.join(body)}</main><script>{JS}</script></body></html>")
+            f"<title>{_e(title)}</title><style>{CSS}{bucket_css(buckets)}</style></head><body><main>{''.join(body)}</main>"
+            f"<script>{JS}</script></body></html>")
 
 
-def write_outputs(rows, out_dir: Path, when: datetime, min_relevance: int, top_n: int, brief=None, checked: int = 0) -> tuple[Path, Path]:
+def write_outputs(rows, out_dir: Path, when: datetime, min_relevance: int, top_n: int, brief=None, checked: int = 0,
+                  buckets: list[Bucket] | None = None, focus=None) -> tuple[Path, Path]:
     """Write digest-<date>.md/.html, refresh latest.* and the archive index. Returns (md_path, html_path).
 
+    With a ``focus`` (a :class:`newsdigest.focus.Focus`) the files are digest-<focus>-<date>.* and
+    latest-<focus>.*, so a focused run never replaces the main latest.*.
     Callers must only pass a ``brief`` that the verifier approved; this function does not check.
     """
     out_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"digest-{when:%Y-%m-%d}"
+    prefix = f"digest-{focus.slug}" if focus else "digest"
+    latest = f"latest-{focus.slug}" if focus else "latest"
+    label = focus.label if focus else ""
+    stem = f"{prefix}-{when:%Y-%m-%d}"
     if (out_dir / f"{stem}.md").exists():  # second on-demand run the same day
-        stem = f"digest-{when:%Y-%m-%d-%H%M}"
+        stem = f"{prefix}-{when:%Y-%m-%d-%H%M}"
     md, ht = out_dir / f"{stem}.md", out_dir / f"{stem}.html"
-    md.write_text(to_markdown(rows, when, min_relevance, top_n, brief, checked))
-    ht.write_text(to_html(rows, when, min_relevance, top_n, brief, checked))
-    shutil.copyfile(md, out_dir / "latest.md")
-    shutil.copyfile(ht, out_dir / "latest.html")
+    md.write_text(to_markdown(rows, when, min_relevance, top_n, brief, checked, buckets, label))
+    ht.write_text(to_html(rows, when, min_relevance, top_n, brief, checked, buckets, label))
+    shutil.copyfile(md, out_dir / f"{latest}.md")
+    shutil.copyfile(ht, out_dir / f"{latest}.html")
     write_index(out_dir)
     return md, ht
 

@@ -1,8 +1,9 @@
 """Per-item LLM summarisation with Claude structured outputs, plus the shared request helpers.
 
 Each new item gets one request that returns a validated :class:`Summary` (bullets, bucket, relevance, action,
-deadline, ...). The system prompt is built only from the reader profile so it stays byte-identical between items
-and is served from the prompt cache; everything item-specific goes in the user turn.
+deadline, ...). The buckets come from config.toml, so the schema and the prompt are built per run. The system
+prompt depends only on config (profile, buckets, topics), so it stays byte-identical between items and is served
+from the prompt cache; everything item-specific goes in the user turn.
 
 The helpers :func:`create`, :func:`parse_response` and :func:`parse` are used by every other module that calls
 Claude, so model, effort and the refusal fallback are configured in exactly one place.
@@ -13,30 +14,23 @@ import logging
 from typing import Literal
 
 import anthropic
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, create_model
 
 from . import db
-from .config import Settings
+from .config import OTHER, Settings
 
 log = logging.getLogger(__name__)
 
-# The five sections of the briefing. The model must pick exactly one per item.
-Bucket = Literal[
-    "Regulatory Action Required",
-    "Competitor / Peer Move",
-    "Delivery & Tech Pattern",
-    "Cyber & Security",
-    "Other",
-]
-BUCKETS: list[str] = list(Bucket.__args__)  # type: ignore[attr-defined]
-
-
 class Summary(BaseModel):
-    """Structured output for one item. Field descriptions are sent to the model as part of the JSON schema."""
+    """Structured output for one item. Field descriptions are sent to the model as part of the JSON schema.
+
+    ``bucket`` is a plain string here; :func:`summary_model` narrows it to the configured bucket names so the
+    model can only return a bucket that exists.
+    """
 
     bullets: list[str] = Field(description="2-3 short bullets; for podcasts up to 5 key takeaways")
     tags: list[str] = Field(description="3-6 lowercase topic tags, e.g. dora, iso20022, ransomware")
-    bucket: Bucket
+    bucket: str = Field(description="Exactly one of the briefing sections")
     relevance: int = Field(description="1-10 relevance to the reader profile")
     relevance_reason: str = Field(description="One sentence on why it matters (or doesn't) to the reader")
     jurisdiction: str = Field(description="Main jurisdiction: IE, EU, UK, US, Global, ...")
@@ -45,9 +39,22 @@ class Summary(BaseModel):
     listen_if: str = Field(description="Podcasts only: one line starting 'Listen if ...'; empty string otherwise")
 
 
+def summary_model(s: Settings) -> type[Summary]:
+    """A :class:`Summary` subclass whose ``bucket`` is an enum of the configured bucket names (Other last)."""
+    names = tuple(s.bucket_names())
+    return create_model("Summary", __base__=Summary,
+                        bucket=(Literal[names], Field(description="Exactly one of the briefing sections")))
+
+
 def system_prompt(s: Settings) -> str:
-    """System prompt for per-item summaries. Profile-only, so it is stable across items (prompt caching)."""
-    interests = "\n".join(f"- {i}" for i in s.interests)
+    """System prompt for per-item summaries. Built from config only, so it is stable across items (prompt caching)."""
+    interests = "\n".join(f"- {i}" for i in s.all_interests())
+    described = {b.name: b.description for b in s.buckets}
+    buckets = "\n".join(f"  * {n}: {described.get(n) or ('nothing above fits.' if n == OTHER else n)}"
+                        for n in s.bucket_names())
+    vocab = s.tag_vocabulary()
+    tags = (f"- tags: 3-6 lowercase topic tags. Use these where they fit, so items can be grouped by topic: "
+            f"{', '.join(vocab)}. Add others as needed.\n" if vocab else "")
     return f"""You summarise news for a daily briefing read by a {s.role}.
 Jurisdiction focus: {", ".join(s.jurisdictions)}. Items outside these still matter when they show a pattern peers in Ireland/EU will face.
 
@@ -56,12 +63,8 @@ Reader interests:
 
 For each item, return:
 - bullets: 2-3 crisp bullets of what happened and why it matters for delivery. No filler, no restating the title. For podcasts, give up to 5 key takeaways from the show notes.
-- bucket, choosing exactly one:
-  * Regulatory Action Required: new rules, consultations and their deadlines, supervisory letters, Dear CEO letters, enforcement that creates work for a bank.
-  * Competitor / Peer Move: a named bank or fintech migrating core systems, launching digital products, signing vendor/fintech partnerships, restructuring tech programmes.
-  * Delivery & Tech Pattern: operating model shifts, agile/governance practice, architecture and legacy-modernisation lessons, AI tooling for delivery.
-  * Cyber & Security: threats, vulnerabilities, breaches, fraud campaigns and security advisories.
-  * Other: nothing above fits.
+{tags}- bucket, choosing exactly one:
+{buckets}
 - relevance 1-10 against the reader interests: 9-10 must-read (direct mandate for Irish/EU banks, critical actively-exploited vulnerability in common banking tech); 6-8 useful context; 3-5 tangential; 1-2 noise.
 - action: what the reader should do (e.g. "Check DORA register-of-information templates against the revised ITS"), or "" if none.
 - deadline: an ISO date only if the text states one.
@@ -128,6 +131,7 @@ class Summarizer:
         self.s = settings
         self.client = client or anthropic.Anthropic()
         self.system = [{"type": "text", "text": system_prompt(settings), "cache_control": {"type": "ephemeral"}}]
+        self.model = summary_model(settings)
 
     def summarize(self, row) -> Summary:
         """Return a validated summary; relevance is clamped to 1-10 and listen_if cleared for non-podcasts."""
@@ -135,7 +139,7 @@ class Summarizer:
             self.client, self.s,
             max_tokens=4000,
             system=self.system,
-            output_format=Summary,
+            output_format=self.model,
             messages=[{"role": "user", "content": _user_message(row, self.s.max_article_chars)}],
         )
         out.relevance = max(1, min(10, out.relevance))
@@ -171,4 +175,26 @@ def summarize_pending(conn, settings: Settings, limit: int | None = None, summar
             db.mark_failed(conn, row["id"], f"{type(e).__name__}: {e}")
             failed += 1
             log.warning("failed on %s: %s", row["id"], e)
+    return ok, failed
+
+
+def resummarize(conn, settings: Settings, rows, summarizer=None) -> tuple[int, int]:
+    """Re-summarise already summarised items (``reclassify``), e.g. after buckets were renamed. Returns (ok, failed).
+
+    Unlike :func:`summarize_pending`, a failure leaves the item's existing summary in place instead of marking it
+    failed, so a bad call never hides an item that was already in the briefing.
+    """
+    summ = summarizer or Summarizer(settings)
+    ok = failed = 0
+    for i, row in enumerate(rows, 1):
+        try:
+            result = summ.summarize(row)
+            db.save_summary(conn, row["id"], result.model_dump())
+            ok += 1
+            log.info("[%d/%d] %s -> %s (%d)", i, len(rows), row["title"][:70], result.bucket, result.relevance)
+        except anthropic.AuthenticationError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            failed += 1
+            log.warning("kept the old summary of %s: %s", row["id"], e)
     return ok, failed

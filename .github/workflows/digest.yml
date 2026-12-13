@@ -9,6 +9,10 @@ on:
         description: "Limit to feeds matching (e.g. cyber, regulatory, podcast). Blank = all"
         required: false
         default: ""
+      focus:
+        description: "Focus on topics from config.toml (e.g. cyber, or: cyber regulatory). Blank = full briefing"
+        required: false
+        default: ""
 
 permissions:
   contents: write               # commits output/ and the state DB back to the repo
@@ -32,14 +36,13 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           ONLY: ${{ github.event.inputs.only }}
+          FOCUS: ${{ github.event.inputs.focus }}
           TRIGGER: ${{ github.event_name }}
         run: |
-          if [ -n "$ONLY" ]; then
-            read -ra FILTER <<< "$ONLY"
-            python -m newsdigest run --trigger "$TRIGGER" --only "${FILTER[@]}"
-          else
-            python -m newsdigest run --trigger "$TRIGGER"
-          fi
+          ARGS=(--trigger "$TRIGGER")
+          if [ -n "$ONLY" ]; then read -ra FILTER <<< "$ONLY"; ARGS+=(--only "${FILTER[@]}"); fi
+          if [ -n "$FOCUS" ]; then read -ra TOPICS <<< "$FOCUS"; ARGS+=(--focus "${TOPICS[@]}"); fi
+          python -m newsdigest run "${ARGS[@]}"
 
       # Runs even when the verifier rejects the draft (exit 3), so summaries and the report are kept.
       - name: Save briefing and state

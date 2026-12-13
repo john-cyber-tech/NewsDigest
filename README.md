@@ -16,13 +16,17 @@ An agentic stage then writes the briefing's text:
 **Nothing written by the model is published unless the verifier finds every claim supported by a source.**
 
 Each item gets 2–3 bullets, tags, a 1–10 relevance score against your interests, an action and deadline
-where there is one, and one bucket:
+where there is one, and one bucket. The buckets are set in `config.toml` (see [Buckets and topics](#buckets-and-topics));
+the defaults are:
 
 - **Regulatory Action Required**: new rules, consultations, supervisory letters
 - **Competitor / Peer Move**: core migrations, fintech partnerships, digital launches
 - **Delivery & Tech Pattern**: operating model, architecture, AI tooling for delivery
 - **Cyber & Security**: threats, vulnerabilities, advisories
-- Other
+- Other (always present, always last)
+
+You can also build a **focused briefing** on one topic or a combination: `run --focus cyber` or
+`run --focus cyber regulatory`.
 
 The briefing opens with the fact-checked editor's brief, then **Must read** items (8+/10), a
 **Deadlines spotted** table, one section per bucket, podcasts with a "Listen if…" line, and an "Also seen" list.
@@ -54,6 +58,8 @@ precedence. Keys are never written to `config.toml` or any other tracked file.
 ```bash
 python -m newsdigest run --open          # fetch, summarise, research, write, verify, open in the browser
 ./digest.sh --open                       # same, using the venv if present
+python -m newsdigest run --focus cyber   # focused cyber briefing (see "Buckets and topics")
+python -m newsdigest run --focus cyber regulatory   # combination of topics
 python -m newsdigest run --only cyber    # just cyber feeds (matches name, category or source type)
 python -m newsdigest run --only podcast "Central Bank"
 python -m newsdigest run --limit 10 --keep-undelivered --open   # cheap preview; items stay for the next run
@@ -81,6 +87,7 @@ verdict, the quote it relied on and any correction. Below it is the research bri
 |---|---|
 | `output/digest-YYYY-MM-DD.md` / `.html` | The briefing (a second run the same day gets a `-HHMM` suffix) |
 | `output/latest.md` / `latest.html` | Copy of the newest approved briefing |
+| `output/digest-<focus>-YYYY-MM-DD.*`, `latest-<focus>.*` | Focused briefing, e.g. `latest-cyber.html` or `latest-cyber-regulatory.html`. Never replaces `latest.*` |
 | `output/index.html` | Archive of all briefings |
 | `output/linkedin-YYYY-MM-DD.txt` / `.html` | LinkedIn draft (HTML has a copy button and the source links) |
 | `output/latest-linkedin.*` | Copy of the newest approved LinkedIn draft |
@@ -90,11 +97,12 @@ verdict, the quote it relied on and any correction. Below it is the research bri
 LinkedIn drafts are never posted anywhere. Drafting doesn't mark items delivered, so the next digest still
 includes them.
 
-From Claude Code in this folder, type **`/digest`** (or `/digest cyber`, `/digest linkedin`). It builds the
+From Claude Code in this folder, type **`/digest`** (or `/digest cyber`, `/digest cyber regulatory`,
+`/digest linkedin`). Topic names go to `--focus`, anything else to `--only`. It builds the
 output, then gives you a short summary of the must-reads and deadlines or shows the post. If the verifier
 rejects the draft, it shows you the unsupported claims instead.
 
-In GitHub Actions, open **Actions → Daily digest → Run workflow** to build one on demand (with an optional feed filter).
+In GitHub Actions, open **Actions → Daily digest → Run workflow** to build one on demand (with an optional feed filter and focus).
 
 Other commands:
 
@@ -105,9 +113,11 @@ Other commands:
 | `python -m newsdigest mark-read --all` / `mark-read <id>` | Read state |
 | `python -m newsdigest retry-failed` | Re-queues items whose summary failed |
 | `python -m newsdigest stats` | Counts by status and source type, last run |
+| `python -m newsdigest topics` | Lists the buckets and topics (what `--focus` accepts) and checks the config |
+| `python -m newsdigest reclassify [--last-days N] [--all] [--dry-run]` | Re-summarises stored items whose bucket no longer exists or is Other, after you edit the buckets (one API call per item) |
 | `python -m newsdigest export-opml` | Writes `feeds.opml` for import into any reader |
 
-Exit codes: `0` success, `1` a feed failed `verify`, `2` invalid options, `3` agentic stage failed or the
+Exit codes: `0` success, `1` a feed failed `verify`, `2` invalid options, an unknown topic or a config problem, `3` agentic stage failed or the
 draft was rejected.
 
 ## Run it on a schedule
@@ -147,8 +157,56 @@ then shows as failed, and the report is in the uploaded `briefing` artifact. You
     | `max_agent_turns` | `20` | Tool-use turns per agent before it is told to submit |
     | `web_tools` | `true` | Web search and fetch for the researcher, web fetch for the verifier. Set `false` if your Console organisation doesn't have them, or to check against stored text only |
 - **`feeds.json`**: the feed list. Each feed has `source_type` (`article`, `podcast`, `advisory`),
-  a `category` for `--only` filtering, and `enabled`. Add a feed by adding a line, run `verify`, then
+  a `category` (used by `--only` and by topics), and `enabled`. Add a feed by adding a line, run `verify`, then
   `export-opml`.
+
+### Buckets and topics
+
+Three things in `config.toml` decide what you read. They are separate on purpose:
+
+| What | Where | What it controls |
+|---|---|---|
+| **Interests** | `[profile] interests` (plus each topic's `interests`) | How each item's 1–10 relevance is scored |
+| **Buckets** | `[[buckets]]` | The briefing's sections. The model puts each item in exactly one, guided by its `description` |
+| **Topics** | `[topics.<key>]` | Named focuses for `--focus`, built from feed categories, feeds, buckets and tags |
+
+**Buckets.** Add, rename, reorder or remove `[[buckets]]` entries. Each has a `name`, a `description` (what
+belongs in it, written for the model) and an optional `colour` (`#rrggbb`). "Other" is always added last.
+After renaming or removing a bucket, run `python -m newsdigest reclassify --dry-run` to see how many stored
+items are affected, then `reclassify` to re-bucket them. Until then they show under "Other".
+
+**Topics.** Example:
+
+```toml
+[topics.cyber]
+label = "Cybersecurity"
+categories = ["cyber"]              # feeds.json categories: fetched on a focused run, all their items kept
+feeds = []                          # or individual feed names
+buckets = ["Cyber & Security"]      # items in these buckets from ANY feed are included
+tags = ["ransomware", "fraud"]      # items carrying these tags from ANY feed are included
+interests = ["Cyber threats to financial services: fraud, ransomware, critical vulnerabilities"]
+```
+
+What `--focus` does:
+
+- **Fetch:** only the topic's `categories` and `feeds` are fetched and summarised. A topic that names neither
+  (like `payments`, which matches by tag) fetches every feed.
+- **Select:** the briefing includes every undelivered stored item from those sources, in those buckets or
+  carrying those tags. So a ransomware story on Finextra still makes a cyber briefing.
+  Tags match whole words, ignoring case, hyphens and plurals.
+- **Write:** the researcher and writer are told the focus and its interests. The verifier is not told: it
+  checks facts only.
+- **Deliver:** only the focus's items are marked delivered; everything else waits for the full briefing.
+  Output goes to `digest-<focus>-<date>.*` and `latest-<focus>.*`.
+- **Combine:** `--focus cyber regulatory` takes the union of both topics.
+
+Relevance is not re-scored for a focus: each item keeps the score it got against all your interests (profile
+plus every topic's), so a focused run costs no extra API calls. Topic `tags` are also offered to the
+summariser as preferred tags, which makes tag matching more reliable.
+
+Starter topics: `cyber`, `regulatory`, `payments`, `delivery`, `ai`. Run `python -m newsdigest topics` to see
+what each fetches and matches. A typo (an unknown category, feed or bucket in a topic) stops the run with
+exit code 2 and a list of the problems.
 
 ### Starter feeds (checked 12 Dec 2026)
 
@@ -198,7 +256,9 @@ feeds.json ─► fetch.py ─► SQLite ─► summarize.py ─► agents.py �
   The draft is approved only if at least one claim was checked and every claim is supported. Otherwise the
   failed claims, with evidence and corrections, go back to the controller. It revises the draft and a fresh
   verifier checks it again, up to `max_revisions` times.
-- **Delivery** (`render.py`, `linkedin.py`): summaries are grouped into buckets and sorted by relevance;
+- **Focus** (`focus.py`): with `--focus`, narrows the feeds fetched and the items passed on to the stages
+  below, and gives the researcher and writer a focus note.
+- **Delivery** (`render.py`, `linkedin.py`): summaries are grouped into the configured buckets and sorted by relevance;
   anything under `min_relevance` goes in "Also seen". The approved editor's brief sits at the top with a
   note of how many claims were checked. Items are marked delivered only when the digest is approved.
 
@@ -210,7 +270,7 @@ post). The bullets on each item card come from the per-item summaries and are no
 Roughly 50–150 new items a day across these feeds. Per-item summaries run at `effort = "low"`, with articles
 capped at 30,000 characters. The agentic stage adds a few multi-turn calls per run: the researcher, the
 writer, and one verifier per draft, plus any web searches and fetches. Token use is logged per agent. Use
-`--limit` or `--only` to cap a run, lower the `[agents]` effort settings or turn off `web_tools` to reduce cost,
+`--limit`, `--only` or `--focus` to cap a run, lower the `[agents]` effort settings or turn off `web_tools` to reduce cost,
 and check usage in the Claude Console after the first few days.
 
 ## Tests
@@ -219,11 +279,13 @@ and check usage in the Claude Console after the first few days.
 pip install pytest && python -m pytest -q
 ```
 
-The 17 tests are offline: fake feeds, a fake summariser, and a mocked HTTP transport that checks the exact
+The 29 tests are offline: fake feeds, a fake summariser, and a mocked HTTP transport that checks the exact
 requests sent to the Claude API. `tests/test_agents.py` plays a scripted API conversation through the whole
 agentic flow: research, a draft, a failed check, a revision, a fresh verifier and approval. It also asserts that
 the verifier never sees the research brief, covers rejection after too many failed checks, and checks that the
-CLI publishes only approved output.
+CLI publishes only approved output. `tests/test_focus.py` covers configurable buckets (schema, prompt,
+rendering, stale buckets), config validation, tag matching, combining topics, focused delivery and
+`reclassify`.
 
 ## Status
 
