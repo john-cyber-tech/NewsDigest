@@ -10,10 +10,14 @@ from __future__ import annotations
 import shutil
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, Field
 
 from .render import CSS, Entry, _e
+
+if TYPE_CHECKING:  # type hints only
+    from .focus import Focus
 
 
 class LinkedInPost(BaseModel):
@@ -59,7 +63,7 @@ def to_html(post: LinkedInPost, entries: list[Entry], when: datetime, checked: i
 
 
 def write_outputs(post: LinkedInPost, entries: list[Entry], out_dir: Path, when: datetime, checked: int = 0,
-                  focus=None) -> tuple[Path, Path]:
+                  focus: Focus | None = None) -> tuple[Path, Path]:
     """Write linkedin-<date>.txt/.html (time suffix on a second run that day) and latest-linkedin.*.
 
     A focused run writes linkedin-<focus>-<date>.* and latest-linkedin-<focus>.* instead.

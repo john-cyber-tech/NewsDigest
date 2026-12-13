@@ -1,3 +1,8 @@
+# Builds the briefing on a schedule (weekdays) and on demand (Actions -> Daily digest -> Run workflow).
+#
+# Needs the repository secret ANTHROPIC_API_KEY. State (newsdigest.db) and output/ are committed back to the
+# repository after each run, so use this only in a private repository.
+# Inputs for on-demand runs: `only` (feed filter, as --only) and `focus` (topics, as --focus).
 name: Daily digest
 
 on:

@@ -48,7 +48,11 @@ def _client() -> httpx.Client:
 
 
 def html_to_text(raw: str) -> str:
-    """Cheap HTML -> text for feed summaries and show notes."""
+    """Convert feed HTML (summaries, show notes) to plain text.
+
+    Uses trafilatura when it can find a text body; otherwise falls back to a regex strip that drops scripts and
+    styles, keeps paragraph breaks and unescapes entities. Returns "" for empty input.
+    """
     if not raw:
         return ""
     try:
@@ -168,7 +172,6 @@ def verify(feeds: list[Feed]) -> list[dict]:
 
     A feed whose newest item is over 45 days old is flagged STALE: it parses but has probably moved or stopped.
     """
-    out = []
     def check(f: Feed) -> dict:
         """Worker: one row of the verify report; any failure becomes ok=False with the error as the note."""
         try:
@@ -181,5 +184,4 @@ def verify(feeds: list[Feed]) -> list[dict]:
         except Exception as e:  # noqa: BLE001
             return {"name": f.name, "url": f.url, "ok": False, "items": 0, "newest": "", "note": f"{type(e).__name__}: {e}"[:160]}
     with ThreadPoolExecutor(max_workers=8) as pool:
-        out = list(pool.map(check, feeds))
-    return out
+        return list(pool.map(check, feeds))

@@ -21,8 +21,12 @@ import shutil
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .config import DEFAULT_BUCKETS, OTHER, Bucket
+
+if TYPE_CHECKING:  # type hints only; focus.py imports config, and render must stay importable on its own
+    from .focus import Focus
 
 TITLE = "Banking Delivery Briefing"
 
@@ -262,7 +266,7 @@ def to_html(rows, when: datetime, min_relevance: int, top_n: int, brief=None, ch
 
 
 def write_outputs(rows, out_dir: Path, when: datetime, min_relevance: int, top_n: int, brief=None, checked: int = 0,
-                  buckets: list[Bucket] | None = None, focus=None) -> tuple[Path, Path]:
+                  buckets: list[Bucket] | None = None, focus: Focus | None = None) -> tuple[Path, Path]:
     """Write digest-<date>.md/.html, refresh latest.* and the archive index. Returns (md_path, html_path).
 
     With a ``focus`` (a :class:`newsdigest.focus.Focus`) the files are digest-<focus>-<date>.* and

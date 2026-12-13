@@ -233,6 +233,9 @@ feeds.json ─► fetch.py ─► SQLite ─► summarize.py ─► agents.py �
               trafilatura  runs      item (JSON)      (tools)       (writes)     (fresh context each round)
 ```
 
+`config.py` loads and validates the profile, buckets and topics first. With `--focus`, `focus.py` narrows
+which feeds are fetched and which stored items reach the agents and the renderer.
+
 - **Ingestion** (`fetch.py`): feeds are fetched in parallel. For `article` feeds the full page is downloaded
   and cleaned with trafilatura. Podcasts and advisories use the feed's own show notes or description.
   Items older than `lookback_days` on first sight are recorded as `skipped` so they're never revisited.

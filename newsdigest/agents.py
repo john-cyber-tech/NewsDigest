@@ -19,7 +19,7 @@ import json
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Callable, Literal
+from typing import TYPE_CHECKING, Callable, Literal
 
 import anthropic
 from pydantic import BaseModel, Field, ValidationError
@@ -28,6 +28,9 @@ from .config import Settings
 from .linkedin import LinkedInPost
 from .render import Entry
 from .summarize import create, parse_response
+
+if TYPE_CHECKING:  # type hints only
+    from .focus import Focus
 
 log = logging.getLogger(__name__)
 
@@ -321,12 +324,12 @@ def _candidates(entries: list[Entry]) -> str:
     return "\n".join(out)
 
 
-def _focus_note(focus) -> str:
+def _focus_note(focus: Focus | None) -> str:
     """The focus paragraph for a ``--focus`` run (empty otherwise). Goes in user turns, never the cached system prompts."""
     return f"\n\n<focus>\n{focus.prompt()}\n</focus>" if focus else ""
 
 
-def _research_task(fmt: Format, entries: list[Entry], when: datetime, focus=None) -> str:
+def _research_task(fmt: Format, entries: list[Entry], when: datetime, focus: Focus | None = None) -> str:
     """Researcher's user turn: today's date, the goal for this format, any focus and the candidates."""
     goal = ("Select the 2-4 items that would make the strongest LinkedIn post for this reader, connected by one takeaway."
             if fmt == "linkedin" else
@@ -342,7 +345,8 @@ def _sources(entries: list[Entry], brief: ResearchBrief) -> str:
     return "\n".join(lines)
 
 
-def _writer_task(fmt: Format, brief: ResearchBrief, entries: list[Entry], when: datetime, focus=None) -> str:
+def _writer_task(fmt: Format, brief: ResearchBrief, entries: list[Entry], when: datetime,
+                 focus: Focus | None = None) -> str:
     """Controller's first user turn: any focus, the source list and the full research brief as JSON."""
     what = "the LinkedIn post" if fmt == "linkedin" else "the editor's brief"
     return (f"Today is {when:%A %d %B %Y}. Write {what} from this research brief.{_focus_note(focus)}\n\n"
@@ -388,7 +392,8 @@ def _verify(client, s: Settings, conn, fmt: Format, text: str, sources: str, whe
                      schema=Verification, effort=s.verifier_effort)
 
 
-def research(client, s: Settings, conn, fmt: Format, entries: list[Entry], when: datetime, focus=None) -> ResearchBrief:
+def research(client, s: Settings, conn, fmt: Format, entries: list[Entry], when: datetime,
+             focus: Focus | None = None) -> ResearchBrief:
     """Run the researcher. Drops any selected id that isn't a candidate; fails if nothing usable remains."""
     tools, handlers = _db_tools(conn, s)
     if s.web_tools:
@@ -413,7 +418,7 @@ def pick(rows, s: Settings) -> list[Entry]:
 
 
 def produce(fmt: Format, rows, conn, s: Settings, when: datetime, client: anthropic.Anthropic | None = None,
-            focus=None) -> Outcome | None:
+            focus: Focus | None = None) -> Outcome | None:
     """The controller. Research, write, verify, revise. Returns None when nothing is relevant enough to write about.
 
     ``focus`` (a :class:`newsdigest.focus.Focus`) steers the researcher and writer; the caller has already narrowed

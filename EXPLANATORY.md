@@ -57,6 +57,9 @@ feeds.json ─► fetch.py ─► db.py (SQLite)      ─► summarize.py ─►
                                                               publish / reject
 ```
 
+`config.py` loads the profile, buckets and topics and validates them before anything runs. With `--focus`,
+`focus.py` narrows the feeds `fetch.py` pulls and the stored items passed to `agents.py` and `render.py`.
+
 Each stage is a separate module that can be tested without the others. `cli.py` wires them together.
 
 ### 3.1 Ingestion (`fetch.py`)

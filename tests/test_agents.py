@@ -20,7 +20,7 @@ RESEARCH = {"selected_item_ids": [], "themes": ["DORA"], "gaps": [],
 
 
 def ok(claim):
-    """A supported claim check."""
+    """A claim check with verdict "supported" and evidence quoted from the stored EBA item."""
     return {"claim": claim, "verdict": "supported", "source": "item", "evidence": "Consultation closes 2027-03-01.", "correction": ""}
 
 

@@ -27,7 +27,7 @@ def settings(tmp_path=None, **kw) -> Settings:
 
 
 def summary(bucket, tags, relevance=7):
-    """A stored summary dict."""
+    """A stored summary dict with the given bucket, tags and relevance (other fields fixed)."""
     return {"bullets": ["b"], "tags": tags, "bucket": bucket, "relevance": relevance, "relevance_reason": "r",
             "jurisdiction": "EU", "action": "", "deadline": "", "listen_if": ""}
 

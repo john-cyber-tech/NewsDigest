@@ -49,12 +49,13 @@ CREATE TABLE IF NOT EXISTS runs (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     started_at   TEXT NOT NULL,
     finished_at  TEXT,
-    trigger      TEXT,                         -- manual | schedule | ...
+    trigger      TEXT,                         -- manual | schedule | ..., plus " focus=<topics>" for focused runs
     new_items    INTEGER DEFAULT 0,
     summarized   INTEGER DEFAULT 0,
     failed       INTEGER DEFAULT 0,
     output_md    TEXT,
     output_html  TEXT
+    -- format (digest | linkedin) and approved (0/1, NULL when no agentic stage ran) are added by connect()
 );
 """
 

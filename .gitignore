@@ -1,5 +1,10 @@
+# Local state: the SQLite store and generated briefings (GitHub Actions force-adds both to keep state)
 *.db
 output/
+
+# Python
 __pycache__/
 .venv/
+
+# Secrets: never commit. Copy .env.example to .env instead.
 .env

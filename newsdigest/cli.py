@@ -1,5 +1,17 @@
 """Command line entry point. `python -m newsdigest run` builds a briefing on demand.
 
+Commands:
+    run          fetch -> summarise -> research/write/verify -> publish (the daily and on-demand command)
+    render       rebuild from stored summaries without fetching (weekly roll-ups); never marks items delivered
+    verify       check every feed URL parses (feed health, not the fact check)
+    topics       list the configured buckets and topics and validate them
+    reclassify   re-summarise stored items after bucket edits
+    mark-read, retry-failed, stats, export-opml   housekeeping
+
+`run` and `render` accept ``--focus`` (topics from config.toml) and ``--format linkedin``. This module only wires
+the stages together; the publish rule lives here: an agentic result is written to ``latest*`` and its items are
+marked delivered only when the verifier approved it.
+
 Exit codes:
     0  success (or nothing to do)
     1  `verify` found at least one broken feed
@@ -19,7 +31,7 @@ from xml.sax.saxutils import quoteattr
 
 from . import db, fetch, render
 from .config import OTHER, ROOT, ConfigError, load_env, load_feeds, load_settings, validate
-from .focus import resolve
+from .focus import Focus, resolve
 
 log = logging.getLogger("newsdigest")
 
@@ -43,13 +55,13 @@ def _common(args):
     return settings, feeds, focus
 
 
-def _write_digest(rows, settings, when, focus, brief=None, checked: int = 0):
+def _write_digest(rows, settings, when: datetime, focus: Focus | None, brief=None, checked: int = 0) -> tuple[Path, Path]:
     """render.write_outputs with this config's buckets and the run's focus."""
     return render.write_outputs(rows, settings.output_dir, when, settings.min_relevance, settings.top_n,
                                 brief=brief, checked=checked, buckets=settings.buckets, focus=focus)
 
 
-def _produce(fmt, rows, conn, settings, when, focus=None):
+def _produce(fmt: str, rows, conn, settings, when: datetime, focus: Focus | None = None):
     """Researcher -> controller -> verifier. Returns (exit_code, (md_or_txt, html) | None, outcome | None)."""
     # Imported here so commands that never call the API (verify, stats, ...) start fast and work without the SDK.
     import anthropic
